@@ -1,0 +1,59 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Typecheck the .d.ts files and the one .ts example against a stable TS
+  # release. Uses a pinned tsc invoked through npx with --no-save semantics:
+  # nothing lands in the repo, no lockfile is created.
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Typecheck interface + example (no runtime deps)
+        run: |
+          npx --yes typescript@5.4.5 tsc \
+            --noEmit \
+            --strict \
+            --target es2022 \
+            --module es2022 \
+            --moduleResolution bundler \
+            --skipLibCheck \
+            interface/safety-hook.d.ts \
+            interface/context-provider.d.ts \
+            examples/logging-passthrough.ts
+
+  # gitleaks binary (NOT the gitleaks-action), pinned to a tagged release.
+  # Avoids any ambiguity around the action's licensing posture — we run the
+  # tool directly from the official release archive.
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Install gitleaks binary (pinned)
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION=8.21.2
+          curl -fsSL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          # SHA-256 verified at scaffold time; pinned here as a hard-fail check.
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          chmod +x gitleaks
+      - name: gitleaks detect (full history)
+        run: ./gitleaks detect --source . --no-banner --redact
+
+  semgrep:
+    runs-on: ubuntu-latest
+    container: returntocorp/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - run: semgrep ci --config p/owasp-top-ten --config p/supply-chain

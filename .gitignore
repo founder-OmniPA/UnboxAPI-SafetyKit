@@ -1,0 +1,15 @@
+# Editor + OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Local-only verification scratch (must never be committed)
+node_modules/
+*.tgz
+*.tar.gz
+*.log
+
+# Local cosign / gitleaks scratch
+*.sig
+*.intoto.jsonl
